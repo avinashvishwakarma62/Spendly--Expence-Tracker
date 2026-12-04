@@ -21,6 +21,7 @@
         <button class="nav-item" data-page="budgets"><span class="nav-icon">◷</span> Budgets</button>
         <button class="nav-item" data-page="analytics"><span class="nav-icon">▥</span> Analytics</button>
         <button class="nav-item" data-page="goals"><span class="nav-icon">◎</span> Savings goals</button>
+        <button class="nav-item" data-page="loans"><span class="nav-icon">₹</span> Udhar Khata</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="side-tip">
@@ -133,11 +134,21 @@
         <div class="empty-state panel hidden" id="goalsEmpty"><span class="empty-illustration">◎</span><strong>What are you saving for?</strong><p>Create a goal for a new laptop, a trip, or your peace-of-mind fund.</p><button class="primary-button" id="goalEmptyAdd">＋ Create a goal</button></div>
       </section>
 
+      <section class="page" id="page-loans">
+        <div class="page-heading"><div><p class="eyebrow">MONEY YOU HAVE LENT</p><h1>Udhar Khata<span class="heading-period">.</span></h1><p class="subheading">Track who borrowed money, when you gave it, and how much is still due.</p></div><button class="primary-button" id="loanAdd">＋ Add udhar</button></div>
+        <div class="analytics-summary loan-summary" id="loanSummary"></div>
+        <div class="panel transaction-panel">
+          <div class="filter-row"><div class="search-field"><span>⌕</span><input id="loanSearch" type="search" placeholder="Search by person's name or note…" /></div><select id="loanStatusFilter" aria-label="Filter udhar status"><option value="all">All records</option><option value="pending">Pending</option><option value="partial">Partially returned</option><option value="paid">Fully returned</option></select></div>
+          <div class="table-wrap"><table class="full-table loan-table"><thead><tr><th>Person</th><th>Given on</th><th>Due date</th><th>Given</th><th>Returned</th><th>Pending</th><th>Status</th><th>Actions</th></tr></thead><tbody id="loansBody"></tbody></table></div>
+          <div id="loansEmpty" class="empty-state hidden"><span class="empty-illustration">₹</span><strong>No udhar records yet</strong><p>Add the money you have lent to someone. Your expense records will remain separate.</p><button class="primary-button" id="loanEmptyAdd">＋ Add first record</button></div>
+        </div>
+      </section>
+
       <section class="page" id="page-settings">
         <div class="page-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1>Settings<span class="heading-period">.</span></h1><p class="subheading">Your preferences, your data, your rules.</p></div></div>
         <div class="settings-layout">
           <article class="panel settings-panel"><div class="settings-section-head"><span class="settings-icon">◐</span><div><h2>Appearance</h2><p>Make Spendly feel right for you.</p></div></div><div class="setting-row"><div><strong>Color theme</strong><p>Choose the look of your workspace.</p></div><select id="themeSelect"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System default</option></select></div><div class="setting-row"><div><strong>Currency</strong><p>Amounts are displayed in Indian Rupees.</p></div><span class="readonly-pill">INR · ₹</span></div><div class="setting-row"><div><strong>Opening balance</strong><p>Set the balance you had when you started tracking.</p></div><button class="secondary-button small" id="openingBalanceBtn">Edit balance</button></div><div class="setting-row"><div><strong>Load sample data</strong><p>Preview the app with realistic example transactions. This adds sample records to your local data.</p></div><button class="secondary-button small" id="loadDemo">Load demo</button></div></article>
-          <article class="panel settings-panel"><div class="settings-section-head"><span class="settings-icon">⇅</span><div><h2>Backup & restore</h2><p>Keep a copy of your data somewhere safe.</p></div></div><div class="backup-callout"><span>ⓘ</span><p>Your records are stored in this browser on this device. Export a backup regularly; clearing browser data may erase your records.</p></div><div class="setting-row"><div><strong>Export backup</strong><p>Download all data as a JSON file.</p></div><button class="secondary-button small" id="exportJson">↓ Export JSON</button></div><div class="setting-row"><div><strong>Restore backup</strong><p>Import a previously exported JSON backup.</p></div><label class="secondary-button small file-button">↑ Choose file<input type="file" id="importJson" accept=".json,application/json" hidden /></label></div><div class="setting-row"><div><strong>Export transactions</strong><p>Download transactions as a spreadsheet-friendly CSV.</p></div><button class="secondary-button small" id="settingsCsv">↓ Export CSV</button></div></article>
+          <article class="panel settings-panel"><div class="settings-section-head"><span class="settings-icon">⇅</span><div><h2>Backup & restore</h2><p>Keep a copy of your data somewhere safe.</p></div></div><div class="backup-callout"><span>ⓘ</span><p>Your records are stored in this browser on this device. Export a backup regularly; clearing browser data may erase your records.</p></div><div class="setting-row"><div><strong>Export backup</strong><p>Download transactions, budgets, savings goals and udhar records as a JSON file.</p></div><button class="secondary-button small" id="exportJson">↓ Export JSON</button></div><div class="setting-row"><div><strong>Restore backup</strong><p>Import a previously exported JSON backup.</p></div><label class="secondary-button small file-button">↑ Choose file<input type="file" id="importJson" accept=".json,application/json" hidden /></label></div><div class="setting-row"><div><strong>Export transactions</strong><p>Download transactions as a spreadsheet-friendly CSV.</p></div><button class="secondary-button small" id="settingsCsv">↓ Export CSV</button></div></article>
           <article class="panel settings-panel danger-panel"><div class="settings-section-head"><span class="settings-icon danger-icon">!</span><div><h2>Danger zone</h2><p>These actions cannot be undone.</p></div></div><div class="setting-row"><div><strong>Delete all local data</strong><p>Remove all transactions, budgets, categories and savings goals from this browser.</p></div><button class="danger-button" id="clearData">Delete data</button></div></article>
           <div class="privacy-note"><span>🔒</span><div><strong>Private by design</strong><p>Spendly has no account, no backend and no cloud sync. Your financial data stays in this browser unless you export or share a backup yourself.</p></div></div>
         </div>
@@ -181,6 +192,25 @@
     <section class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="contributionTitle">
       <div class="modal-heading"><div><p class="eyebrow">ONE STEP CLOSER</p><h2 id="contributionTitle">Add savings</h2></div><button class="icon-button close-modal" data-close="contributionModal" aria-label="Close">×</button></div>
       <form id="contributionForm"><input type="hidden" id="contributionGoalId" /><label class="field-label" for="contributionAmount">Contribution amount (₹)</label><input id="contributionAmount" type="number" min="0.01" step="0.01" placeholder="1000" required /><p class="form-hint">This updates your goal progress. Record any real cash transfer as a transaction separately if you want it reflected in your balance.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close="contributionModal">Cancel</button><button type="submit" class="primary-button">Add contribution</button></div></form>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="loanModal">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="loanModalTitle">
+      <div class="modal-heading"><div><p class="eyebrow">KEEP A CLEAR RECORD</p><h2 id="loanModalTitle">Add udhar record</h2></div><button class="icon-button close-modal" data-close="loanModal" aria-label="Close">×</button></div>
+      <form id="loanForm"><input type="hidden" id="loanId" />
+        <label class="field-label" for="loanPerson">Person's name <span>*</span></label><input id="loanPerson" type="text" maxlength="80" placeholder="e.g. Rahul" required />
+        <div class="form-grid"><div><label class="field-label" for="loanAmount">Amount given (₹) <span>*</span></label><input id="loanAmount" type="number" min="0.01" step="0.01" placeholder="2000" required /></div><div><label class="field-label" for="loanDate">Date given <span>*</span></label><input id="loanDate" type="date" required /></div></div>
+        <div class="form-grid"><div><label class="field-label" for="loanDueDate">Expected return date</label><input id="loanDueDate" type="date" /></div><div><label class="field-label" for="loanMethod">Payment method</label><select id="loanMethod"><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Other</option></select></div></div>
+        <label class="field-label" for="loanNote">Note / purpose</label><input id="loanNote" type="text" maxlength="140" placeholder="Optional" />
+        <p class="form-error hidden" id="loanFormError"></p><div class="modal-actions"><button type="button" class="secondary-button" data-close="loanModal">Cancel</button><button type="submit" class="primary-button">Save record</button></div>
+      </form>
+    </section>
+  </div>
+  <div class="modal-backdrop hidden" id="repayModal">
+    <section class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="repayModalTitle">
+      <div class="modal-heading"><div><p class="eyebrow">RECORD MONEY RECEIVED</p><h2 id="repayModalTitle">Add repayment</h2></div><button class="icon-button close-modal" data-close="repayModal" aria-label="Close">×</button></div>
+      <form id="repayForm"><input type="hidden" id="repayLoanId" /><p class="form-hint" id="repayRemaining"></p><label class="field-label" for="repayAmount">Amount received (₹) <span>*</span></label><input id="repayAmount" type="number" min="0.01" step="0.01" placeholder="500" required /><label class="field-label" for="repayDate">Received on <span>*</span></label><input id="repayDate" type="date" required /><p class="form-error hidden" id="repayFormError"></p><div class="modal-actions"><button type="button" class="secondary-button" data-close="repayModal">Cancel</button><button type="submit" class="primary-button">Save repayment</button></div></form>
     </section>
   </div>
 
