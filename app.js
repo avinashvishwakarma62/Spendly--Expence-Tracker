@@ -1,7 +1,7 @@
 /* Spendly — local-first personal expense tracker */
 (() => {
   "use strict";
-  const DB_NAME = "spendly-local-db", DB_VERSION = 1;
+  const DB_NAME = "spendly-local-db", DB_VERSION = 2;
   const DEFAULT_CATEGORIES = [
     {id:"food",name:"Food & dining",type:"expense",icon:"☕",color:"#28a982",isDefault:true},
     {id:"transport",name:"Transport",type:"expense",icon:"↗",color:"#6e8ce5",isDefault:true},
