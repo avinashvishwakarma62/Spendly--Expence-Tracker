@@ -1,7 +1,7 @@
 /* Spendly — local-first personal expense tracker */
 (() => {
   "use strict";
-  const DB_NAME = "spendly-local-db", DB_VERSION = 2;
+  const DB_NAME = "spendly-local-db", DB_VERSION = 1;
   const DEFAULT_CATEGORIES = [
     {id:"food",name:"Food & dining",type:"expense",icon:"☕",color:"#28a982",isDefault:true},
     {id:"transport",name:"Transport",type:"expense",icon:"↗",color:"#6e8ce5",isDefault:true},
@@ -19,7 +19,7 @@
   ];
   const COLORS = ["#28a982","#6e8ce5","#e7a34d","#9b82db","#e17a85","#5aabc8","#d38bb7","#c3a45e","#8b99aa","#4fbdc0"];
   const $ = (id) => document.getElementById(id);
-  const state = { db:null, month:"", page:"dashboard", txType:"expense", settings:{theme:"light",currency:"INR",openingBalance:0}, transactions:[], categories:[], budgets:[], goals:[], loans:[] };
+  const state = { db:null, month:"", page:"dashboard", txType:"expense", settings:{theme:"light",currency:"INR",openingBalance:0}, transactions:[], categories:[], budgets:[], goals:[] };
   const fmt = (amount, compact=false) => new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:amount%100===0?0:2,notation:compact && Math.abs(amount)>=100000?"compact":"standard"}).format((Number(amount)||0)/100);
   const rupees = (n) => Math.round(Number(n)*100);
   const fromPaise = (n) => (Number(n)||0)/100;
@@ -44,7 +44,6 @@
       if(!db.objectStoreNames.contains("categories"))db.createObjectStore("categories",{keyPath:"id"});
       if(!db.objectStoreNames.contains("budgets")){const s=db.createObjectStore("budgets",{keyPath:"id"});s.createIndex("month","month");}
       if(!db.objectStoreNames.contains("goals"))db.createObjectStore("goals",{keyPath:"id"});
-      if(!db.objectStoreNames.contains("loans"))db.createObjectStore("loans",{keyPath:"id"});
       if(!db.objectStoreNames.contains("meta"))db.createObjectStore("meta",{keyPath:"key"});
     };
     request.onsuccess=()=>resolve(request.result); request.onerror=()=>reject(request.error);
@@ -57,7 +56,7 @@
   async function getMeta(key,fallback){const value=await req(state.db.transaction("meta","readonly").objectStore("meta").get(key));return value?value.value:fallback;}
   async function setMeta(key,value){return put("meta",{key,value});}
   async function refresh(){
-    [state.transactions,state.categories,state.budgets,state.goals,state.loans]=await Promise.all([getAll("transactions"),getAll("categories"),getAll("budgets"),getAll("goals"),getAll("loans")]);
+    [state.transactions,state.categories,state.budgets,state.goals]=await Promise.all([getAll("transactions"),getAll("categories"),getAll("budgets"),getAll("goals")]);
     state.settings=await getMeta("settings",state.settings);
     if(!state.categories.length){for(const c of DEFAULT_CATEGORIES)await put("categories",c);state.categories=await getAll("categories");}
     if(!$("globalMonth").value)$("globalMonth").value=state.month;
@@ -71,7 +70,7 @@
   function setPage(page){
     state.page=page;document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===`page-${page}`));
     document.querySelectorAll(".nav-item[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-    const names={dashboard:"Overview",transactions:"Transactions",budgets:"Budgets",analytics:"Analytics",goals:"Savings goals",loans:"Udhar Khata",settings:"Settings"};$("pageCrumb").textContent=names[page]||"Overview";
+    const names={dashboard:"Overview",transactions:"Transactions",budgets:"Budgets",analytics:"Analytics",goals:"Savings goals",settings:"Settings"};$("pageCrumb").textContent=names[page]||"Overview";
     $("sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});renderAll();
   }
   function applyTheme(theme){
@@ -94,7 +93,7 @@
   function renderAll(){
     if(!state.db)return;
     updateCategorySelectors();
-    renderDashboard();renderTransactions();renderBudgets();renderAnalytics();renderGoals();renderLoans();
+    renderDashboard();renderTransactions();renderBudgets();renderAnalytics();renderGoals();
     if($("openingAmount")&&!$("openingModal").classList.contains("hidden"))$("openingAmount").value=fromPaise(state.settings.openingBalance||0);
   }
   function renderDashboard(){
@@ -170,41 +169,6 @@
     $("goalsEmpty").classList.toggle("hidden",state.goals.length>0);
   }
   function goalEmoji(name){const s=name.toLowerCase();if(s.includes("laptop")||s.includes("computer"))return "💻";if(s.includes("trip")||s.includes("travel"))return "✈️";if(s.includes("emergency"))return "🛟";if(s.includes("phone"))return "📱";if(s.includes("bike")||s.includes("car"))return "🚲";return "✧";}
-  const loanReturned = loan => sum(loan.repayments||[],r=>r.amount||0);
-  const loanPending = loan => Math.max(0,loan.amount-loanReturned(loan));
-  function loanStatus(loan){const returned=loanReturned(loan);return returned<=0?"pending":loanPending(loan)<=0?"paid":"partial";}
-  function renderLoans(){
-    const q=$("loanSearch").value.trim().toLowerCase(),filter=$("loanStatusFilter").value;
-    const total=sum(state.loans,l=>l.amount),returned=sum(state.loans,loanReturned),pending=sum(state.loans,loanPending);
-    $("loanSummary").innerHTML=`<div class="summary-card"><span>Total lent</span><strong>${fmt(total)}</strong><small>${state.loans.length} record${state.loans.length===1?"":"s"}</small></div><div class="summary-card"><span>Amount returned</span><strong class="positive">${fmt(returned)}</strong><small>Payments received so far</small></div><div class="summary-card"><span>Still pending</span><strong class="${pending?"negative":"positive"}">${fmt(pending)}</strong><small>Money yet to be returned</small></div><div class="summary-card"><span>People with pending dues</span><strong>${state.loans.filter(l=>loanPending(l)>0).length}</strong><small>Includes partial repayments</small></div>`;
-    const rows=state.loans.filter(l=>(!q||`${l.person} ${l.note||""}`.toLowerCase().includes(q))&&(filter==="all"||loanStatus(l)===filter)).sort((x,y)=>y.date.localeCompare(x.date));
-    $("loansBody").innerHTML=rows.map(l=>{const status=loanStatus(l),pendingAmount=loanPending(l);const statusText=status==="paid"?"Returned":status==="partial"?"Partially returned":"Pending";return `<tr><td><div class="transaction-title">${escapeHtml(l.person)}</div><div class="transaction-subtitle">${escapeHtml(l.note||l.method||"Udhar")}</div></td><td>${dateLabel(l.date)}</td><td>${l.dueDate?dateLabel(l.dueDate):"—"}</td><td class="amount-expense">${fmt(l.amount)}</td><td class="amount-income">${fmt(loanReturned(l))}${(l.repayments||[]).length?`<div class="transaction-subtitle">Last: ${dateLabel(l.repayments.slice().sort((x,y)=>y.date.localeCompare(x.date))[0].date)}</div>`:""}</td><td class="${pendingAmount?"negative":"positive"}">${fmt(pendingAmount)}</td><td><span class="loan-status ${status}">${statusText}</span></td><td><div class="table-actions">${pendingAmount?`<button class="tiny-action" title="Record repayment" data-repay-loan="${l.id}">＋</button>`:""}<button class="tiny-action" title="Edit" data-edit-loan="${l.id}">✎</button><button class="tiny-action" title="Delete" data-delete-loan="${l.id}">×</button></div></td></tr>`;}).join("");
-    $("loansEmpty").classList.toggle("hidden",rows.length>0);
-  }
-  function openLoan(existing=null){
-    $("loanForm").reset();$("loanId").value=existing?.id||"";$("loanPerson").value=existing?.person||"";$("loanAmount").value=existing?fromPaise(existing.amount):"";$("loanDate").value=existing?.date||today();$("loanDueDate").value=existing?.dueDate||"";$("loanMethod").value=existing?.method||"UPI";$("loanNote").value=existing?.note||"";$("loanModalTitle").textContent=existing?"Edit udhar record":"Add udhar record";$("loanFormError").classList.add("hidden");showModal("loanModal");
-  }
-  async function saveLoan(e){
-    e.preventDefault();const person=$("loanPerson").value.trim(),amount=Number($("loanAmount").value),date=$("loanDate").value,dueDate=$("loanDueDate").value,err=$("loanFormError");
-    if(!person||!Number.isFinite(amount)||amount<=0||!date){err.textContent="Enter a person's name, a valid amount and date.";err.classList.remove("hidden");return;}
-    if(dueDate&&dueDate<date){err.textContent="Expected return date cannot be before the date given.";err.classList.remove("hidden");return;}
-    const existing=state.loans.find(l=>l.id===$("loanId").value);
-    const loan={id:existing?.id||id(),person,amount:rupees(amount),date,dueDate:dueDate||null,method:$("loanMethod").value,note:$("loanNote").value.trim(),repayments:existing?.repayments||[],createdAt:existing?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
-    if(loanReturned(loan)>loan.amount){err.textContent="Amount given cannot be less than repayments already recorded.";err.classList.remove("hidden");return;}
-    await put("loans",loan);hideModal("loanModal");await refresh();toast(existing?"Udhar record updated":"Udhar record saved");
-  }
-  function openRepayment(loan){
-    $("repayForm").reset();$("repayLoanId").value=loan.id;$("repayRemaining").textContent=`${loan.person} still needs to return ${fmt(loanPending(loan))}.`; $("repayAmount").max=fromPaise(loanPending(loan));$("repayDate").value=today();$("repayFormError").classList.add("hidden");showModal("repayModal");
-  }
-  async function saveRepayment(e){
-    e.preventDefault();const loan=state.loans.find(l=>l.id===$("repayLoanId").value),amount=Number($("repayAmount").value),date=$("repayDate").value,err=$("repayFormError");
-    if(!loan||!Number.isFinite(amount)||amount<=0||!date){err.textContent="Enter a valid repayment amount and date.";err.classList.remove("hidden");return;}
-    const amountPaise=rupees(amount);if(amountPaise>loanPending(loan)){err.textContent=`You can record up to ${fmt(loanPending(loan))} only.`;err.classList.remove("hidden");return;}
-    loan.repayments=loan.repayments||[];loan.repayments.push({id:id(),amount:amountPaise,date,createdAt:new Date().toISOString()});loan.updatedAt=new Date().toISOString();
-    await put("loans",loan);hideModal("repayModal");await refresh();toast(loanPending(loan)===0?"Udhar fully returned!":"Repayment recorded");
-  }
-  async function deleteLoan(loanId){if(!confirm("Delete this udhar record and its repayment history? This cannot be undone."))return;await del("loans",loanId);await refresh();toast("Udhar record deleted");}
-
   function drawBars(canvas,rows,large){
     if(!canvas||!canvas.getContext)return;const rect=canvas.getBoundingClientRect();if(rect.width<2)return;const ratio=window.devicePixelRatio||1;canvas.width=Math.floor(rect.width*ratio);canvas.height=Math.floor(rect.height*ratio);const ctx=canvas.getContext("2d");ctx.scale(ratio,ratio);const w=rect.width,h=rect.height;ctx.clearRect(0,0,w,h);
     const cs=getComputedStyle(document.body),muted=cs.getPropertyValue("--muted").trim(),line=cs.getPropertyValue("--line").trim();const pad={l:large?44:35,r:8,t:12,b:26},plotW=w-pad.l-pad.r,plotH=h-pad.t-pad.b;
@@ -266,7 +230,7 @@
     download(`spendly-transactions-${state.month}.csv`,"\uFEFF"+csv,"text/csv;charset=utf-8");toast("CSV export downloaded");
   }
   async function exportJSON(){
-    const data={app:"Spendly",version:1,exportedAt:new Date().toISOString(),settings:state.settings,transactions:state.transactions,categories:state.categories,budgets:state.budgets,goals:state.goals,loans:state.loans};
+    const data={app:"Spendly",version:1,exportedAt:new Date().toISOString(),settings:state.settings,transactions:state.transactions,categories:state.categories,budgets:state.budgets,goals:state.goals};
     download(`spendly-backup-${today()}.json`,JSON.stringify(data,null,2),"application/json");toast("Backup exported");
   }
   async function importJSON(file){
@@ -279,9 +243,7 @@
       const validGoals=d.goals.every(g=>g&&typeof g.id==="string"&&Number.isSafeInteger(g.targetAmount)&&g.targetAmount>0&&Number.isSafeInteger(g.savedAmount)&&g.savedAmount>=0);
       if(!validTx||!validBud||!validGoals||d.categories.some(c=>!c||typeof c.id!=="string"||typeof c.name!=="string"))throw new Error("Backup contains invalid or unsupported records.");
       for(const s of ["transactions","categories","budgets","goals"])await clearStore(s);
-      if(Array.isArray(d.loans))await clearStore("loans");
       for(const s of ["transactions","categories","budgets","goals"])for(const item of d[s])await put(s,item);
-      if(Array.isArray(d.loans))for(const item of d.loans)await put("loans",item);
       if(d.settings&&typeof d.settings==="object")await setMeta("settings",{...state.settings,...d.settings});
       await refresh();toast("Backup restored successfully");
     }catch(err){toast(err.message||"Could not restore backup","error");}finally{$("importJson").value="";}
@@ -307,9 +269,6 @@
     if(target.dataset.editGoal){const g=state.goals.find(x=>x.id===target.dataset.editGoal);if(g)openGoal(g);return;}
     if(target.dataset.deleteGoal){deleteGoal(target.dataset.deleteGoal);return;}
     if(target.dataset.contributeGoal){$("contributionGoalId").value=target.dataset.contributeGoal;$("contributionAmount").value="";showModal("contributionModal");return;}
-    if(target.dataset.editLoan){const l=state.loans.find(x=>x.id===target.dataset.editLoan);if(l)openLoan(l);return;}
-    if(target.dataset.deleteLoan){deleteLoan(target.dataset.deleteLoan);return;}
-    if(target.dataset.repayLoan){const l=state.loans.find(x=>x.id===target.dataset.repayLoan);if(l)openRepayment(l);return;}
   }
   function setupEvents(){
     document.querySelectorAll(".nav-item[data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
@@ -318,13 +277,11 @@
     $("menuToggle").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
     $("globalMonth").value=state.month;$("globalMonth").addEventListener("change",()=>{if($("globalMonth").value){state.month=$("globalMonth").value;renderAll();}});
     $("quickAdd").addEventListener("click",()=>openTransaction());$("transactionsAdd").addEventListener("click",()=>openTransaction());$("firstAdd").addEventListener("click",()=>openTransaction());$("emptyAdd").addEventListener("click",()=>openTransaction());
-    $("loanAdd").addEventListener("click",()=>openLoan());$("loanEmptyAdd").addEventListener("click",()=>openLoan());$("budgetAdd").addEventListener("click",()=>openBudget());$("budgetEmptyAdd").addEventListener("click",()=>openBudget());$("goalAdd").addEventListener("click",()=>openGoal());$("goalEmptyAdd").addEventListener("click",()=>openGoal());
+    $("budgetAdd").addEventListener("click",()=>openBudget());$("budgetEmptyAdd").addEventListener("click",()=>openBudget());$("goalAdd").addEventListener("click",()=>openGoal());$("goalEmptyAdd").addEventListener("click",()=>openGoal());
     document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>hideModal(b.dataset.close)));
     document.querySelectorAll(".modal-backdrop").forEach(m=>m.addEventListener("click",e=>{if(e.target===m)hideModal(m.id);}));
     document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach(m=>hideModal(m.id));if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setPage("transactions");$("txSearch").focus();}});
     document.querySelectorAll("[data-txtype]").forEach(b=>b.addEventListener("click",()=>{state.txType=b.dataset.txtype;$("txType").value=state.txType;document.querySelectorAll("[data-txtype]").forEach(x=>x.classList.toggle("active",x===b));const old=$("txCategory").value;addCategoryOptions($("txCategory"),state.txType);if([...$("txCategory").options].some(o=>o.value===old))$("txCategory").value=old;}));
-    $("loanForm").addEventListener("submit",saveLoan);$("repayForm").addEventListener("submit",saveRepayment);
-    $("loanSearch").addEventListener("input",renderLoans);$("loanStatusFilter").addEventListener("change",renderLoans);
     $("transactionForm").addEventListener("submit",saveTransaction);$("budgetForm").addEventListener("submit",saveBudget);$("goalForm").addEventListener("submit",saveGoal);
     ["txSearch","txTypeFilter","txCategoryFilter","txPaymentFilter"].forEach(k=>$(k).addEventListener(k==="txSearch"?"input":"change",renderTransactions));
     $("themeToggle").addEventListener("click",async()=>{const now=document.body.classList.contains("dark")?"light":"dark";applyTheme(now);state.settings.theme=now;await setMeta("settings",state.settings);renderAll();});
@@ -334,7 +291,7 @@
     $("contributionForm").addEventListener("submit",async e=>{e.preventDefault();const amount=Number($("contributionAmount").value),g=state.goals.find(x=>x.id===$("contributionGoalId").value);if(!g||!Number.isFinite(amount)||amount<=0){toast("Enter a valid contribution","error");return;}g.savedAmount+=rupees(amount);await put("goals",g);hideModal("contributionModal");await refresh();toast("Savings progress updated");});
     $("exportCsv").addEventListener("click",exportCSV);$("settingsCsv").addEventListener("click",exportCSV);$("exportJson").addEventListener("click",exportJSON);$("importJson").addEventListener("change",e=>importJSON(e.target.files?.[0]));
     $("loadDemo").addEventListener("click",loadDemo);
-    $("clearData").addEventListener("click",async()=>{if(!confirm("Permanently delete all Spendly data in this browser? Export a backup first if you might need it."))return;if(!confirm("Last check: all transactions, budgets and goals will be erased. Continue?"))return;for(const s of ["transactions","budgets","goals","loans"])await clearStore(s);await clearStore("categories");for(const c of DEFAULT_CATEGORIES)await put("categories",c);state.settings={theme:state.settings.theme||"light",currency:"INR",openingBalance:0};await setMeta("settings",state.settings);await refresh();toast("All Spendly data cleared");});
+    $("clearData").addEventListener("click",async()=>{if(!confirm("Permanently delete all Spendly data in this browser? Export a backup first if you might need it."))return;if(!confirm("Last check: all transactions, budgets and goals will be erased. Continue?"))return;for(const s of ["transactions","budgets","goals"])await clearStore(s);await clearStore("categories");for(const c of DEFAULT_CATEGORIES)await put("categories",c);state.settings={theme:state.settings.theme||"light",currency:"INR",openingBalance:0};await setMeta("settings",state.settings);await refresh();toast("All Spendly data cleared");});
     window.addEventListener("resize",()=>{clearTimeout(window.__spendlyResize);window.__spendlyResize=setTimeout(()=>{drawBars($("cashflowChart"),lastSixMonths(),false);drawBars($("analyticsCashflowChart"),lastSixMonths(),true);const cats=categorySpend(txForMonth());drawDonut($("categoryChart"),cats.map(x=>({value:x.amount,color:x.color})));drawDonut($("analyticsCategoryChart"),cats.map(x=>({value:x.amount,color:x.color})));},100);});
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(state.settings.theme==="system"){applyTheme("system");renderAll();}});
   }
